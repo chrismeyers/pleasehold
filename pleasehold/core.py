@@ -145,8 +145,11 @@ class PleaseHold():
             print(f'{self._begin_msg}{self._loading_ticks}', end='', flush=True)
 
     def _loading(self):
-        while self._loading_event.is_set():
+        while True:
             with self._loading_lock:
+                # Transfer may have paused us while we waited for the lock.
+                if not self._loading_event.is_set():
+                    return
                 self._loading_ticks += self._symbol
                 print(self._symbol, end='', flush=True)
             time.sleep(self._delay)
@@ -183,9 +186,11 @@ class Transfer():
 
     def start(self):
         '''Pauses the PleaseHold loading thread and prepares for input'''
-        sys.stdout = self._stream_tee
-        term.move_line_down()
-        self._holding.loading_event.clear()
+        # Let an in-flight tick finish before moving to the input line.
+        with self._holding._loading_lock:
+            self._holding.loading_event.clear()
+            sys.stdout = self._stream_tee
+            term.move_line_down()
 
     def end(self):
         '''Cleans up input prompts and resumes the PleaseHold loading thread'''
